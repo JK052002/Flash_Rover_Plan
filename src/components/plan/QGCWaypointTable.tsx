@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import { TrashIcon } from '../icons/TrashIcon';
 import { Waypoint } from '../../types';
 
@@ -19,6 +19,8 @@ const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({
     selectedWaypointIds,
     onWaypointSelectionChange
 }) => {
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartId = useRef<number | null>(null);
   const headers = ['#', 'Sel', 'Command', 'Delay', 'Frame', 'Distance', 'Lat', 'Long', 'Alt', 'Actions'];
 
   const handleValueChange = ( id: number, field: keyof Omit<Waypoint, 'id' | 'command' | 'action'>, value: string ) => {
@@ -31,8 +33,31 @@ const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({
     onUpdate(id, { command: e.target.value });
   };
 
+  const handleMouseDown = (id: number) => {
+    setIsDragging(true);
+    dragStartId.current = id;
+    onWaypointSelectionChange(id, !selectedWaypointIds.includes(id));
+  };
+
+  const handleMouseEnter = (id: number) => {
+    if (isDragging && dragStartId.current !== null) {
+      const start = Math.min(dragStartId.current, id);
+      const end = Math.max(dragStartId.current, id);
+      for (let i = start; i <= end; i++) {
+        if (!selectedWaypointIds.includes(i)) {
+          onWaypointSelectionChange(i, true);
+        }
+      }
+    }
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+    dragStartId.current = null;
+  };
+
   return (
-    <div className="bg-[#111827] h-full rounded-md p-3 flex flex-col text-sm text-gray-300 overflow-hidden">
+    <div className="bg-[#111827] h-full rounded-md p-3 flex flex-col text-sm text-gray-300 overflow-hidden" onMouseUp={handleMouseUp}>
       <h2 className="text-lg font-bold mb-2">Mission Plan (QGC WPL 110)</h2>
       <div className="flex-1 overflow-y-auto">
         <table className="w-full text-left">
@@ -52,12 +77,16 @@ const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({
                 return (
                   <tr key={wp.id} className={`hover:bg-gray-800 ${isActive ? 'bg-green-800/50' : ''} ${selectedWaypointIds.includes(wp.id) ? 'bg-sky-800/40' : ''}`}>
                     <td className="px-2 py-1">{wp.id}</td>
-                    <td className="px-2 py-1">
+                    <td 
+                      className="px-2 py-1"
+                      onMouseDown={() => handleMouseDown(wp.id)}
+                      onMouseEnter={() => handleMouseEnter(wp.id)}
+                    >
                       <input 
                         type="checkbox"
                         className="form-checkbox bg-gray-800 border-gray-600 text-sky-500 focus:ring-sky-500"
                         checked={selectedWaypointIds.includes(wp.id)}
-                        onChange={(e) => onWaypointSelectionChange(wp.id, e.target.checked)}
+                        readOnly
                       />
                     </td>
                     <td className="px-2 py-1">

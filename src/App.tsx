@@ -77,19 +77,58 @@ const App: React.FC = () => {
     }
     sendCommand({ command: 'ARM_DISARM', arm: true });
   };
-  
+
   const handleWaypointSelectionChange = (id: number, isSelected: boolean) => {
     setSelectedWaypointIds(prev => isSelected ? [...prev, id] : prev.filter(selectedId => selectedId !== id));
   };
 
+  const handleSelectAll = () => {
+    if (selectedWaypointIds.length === missionWaypoints.length) {
+      setSelectedWaypointIds([]);
+    } else {
+      setSelectedWaypointIds(missionWaypoints.map(wp => wp.id));
+    }
+  };
+
   const handleApplyServoCommand = (servoNo: number, pwm: number, action: string, selectedIds: 'all' | number[]) => {
     const targetIds = selectedIds === 'all' ? missionWaypoints.map(wp => wp.id) : selectedIds;
-    const updatedWaypoints = missionWaypoints.map(wp => {
-      if (targetIds.includes(wp.id)) {
-        return { ...wp, command: 'DO_SET_SERVO', param1: servoNo, param2: pwm, action: action };
+    let updatedWaypoints = [...missionWaypoints];
+
+    if (action === 'WP Mark') {
+      updatedWaypoints = missionWaypoints.map(wp => {
+        if (targetIds.includes(wp.id)) {
+          return { ...wp, command: 'DO_SET_SERVO', param1: servoNo, param2: pwm, action: action };
+        }
+        return wp;
+      });
+    } else if (action === 'Full Line' && targetIds.length > 0) {
+      const firstWaypointIndex = missionWaypoints.findIndex(wp => wp.id === targetIds[0]);
+      const lastWaypointIndex = missionWaypoints.findIndex(wp => wp.id === targetIds[targetIds.length - 1]);
+
+      if (firstWaypointIndex !== -1) {
+        const servoOnCommand: Waypoint = {
+          ...missionWaypoints[firstWaypointIndex],
+          id: missionWaypoints[firstWaypointIndex].id,
+          command: 'DO_SET_SERVO',
+          param1: servoNo,
+          param2: 2000, // PWM for "ON"
+          action: 'Start Spray',
+        };
+        updatedWaypoints[firstWaypointIndex] = servoOnCommand;
       }
-      return wp;
-    });
+
+      if (lastWaypointIndex !== -1 && lastWaypointIndex + 1 < updatedWaypoints.length) {
+        const servoOffCommand: Waypoint = {
+          ...updatedWaypoints[lastWaypointIndex + 1],
+          id: updatedWaypoints[lastWaypointIndex + 1].id,
+          command: 'DO_SET_SERVO',
+          param1: servoNo,
+          param2: 1000, // PWM for "OFF"
+          action: 'Stop Spray',
+        };
+        updatedWaypoints[lastWaypointIndex + 1] = servoOffCommand;
+      }
+    }
     setMissionWaypoints(updatedWaypoints);
     setSelectedWaypointIds([]);
   };
@@ -106,7 +145,7 @@ const App: React.FC = () => {
   const handleUpdateWaypointPosition = (waypointId: number, newPosition: { lat: number, lng: number }) => { setMissionWaypoints(prev => calculateDistancesForMission(prev.map(wp => wp.id === waypointId ? { ...wp, ...newPosition } : wp))); };
   const handleNewMissionDrawn = (points: { lat: number, lng: number }[]) => { const newWaypoints: Waypoint[] = points.map((p, index) => ({ id: index + 1, command: 'WAYPOINT', lat: p.lat, lng: p.lng, alt: 50, frame: 3 })); handleMissionUpload(newWaypoints, `Drawn Mission - ${new Date().toLocaleTimeString()}`); };
   const handleExportMission = () => { if (missionWaypoints.length === 0) return alert("No mission to export."); const blob = new Blob([toQGCWPL110(missionWaypoints)], { type: 'text/plain;charset=utf-8' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'mission.waypoints'; link.click(); };
-  
+
   const isConnectedToRover = connectionStatus === 'CONNECTED_TO_ROVER';
 
   const uiRoverData: RoverData = isConnectedToRover ? {
@@ -158,6 +197,8 @@ const App: React.FC = () => {
               <ServoControlPanel 
                   onApplyToWaypoints={handleApplyServoCommand} 
                   selectedWaypointIds={selectedWaypointIds}
+                  onSelectAll={handleSelectAll}
+                  areAllSelected={missionWaypoints.length > 0 && selectedWaypointIds.length === missionWaypoints.length}
               />
             </aside>
           </main>

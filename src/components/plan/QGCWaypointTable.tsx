@@ -2,7 +2,6 @@ import React from 'react';
 import { TrashIcon } from '../icons/TrashIcon';
 import { Waypoint } from '../../types';
 
-// FIX: Added selectedWaypointIds and onWaypointSelectionChange to the component's props
 type QGCWaypointTableProps = {
   waypoints: Waypoint[];
   onDelete: (id: number) => void;
@@ -31,7 +30,7 @@ const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({
   const handleCommandChange = (e: React.ChangeEvent<HTMLSelectElement>, id: number) => {
     onUpdate(id, { command: e.target.value });
   };
-  
+
   return (
     <div className="bg-[#111827] h-full rounded-md p-3 flex flex-col text-sm text-gray-300 overflow-hidden">
       <h2 className="text-lg font-bold mb-2">Mission Plan (QGC WPL 110)</h2>

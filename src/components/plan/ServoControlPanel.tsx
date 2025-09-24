@@ -4,9 +4,11 @@ import { WrenchIcon } from '../icons/WrenchIcon';
 type ServoControlPanelProps = {
   onApplyToWaypoints: (servoNo: number, pwm: number, action: string, selectedIds: 'all' | number[]) => void;
   selectedWaypointIds: number[];
+  onSelectAll: () => void;
+  areAllSelected: boolean;
 };
 
-const ServoControlPanel: React.FC<ServoControlPanelProps> = ({ onApplyToWaypoints, selectedWaypointIds }) => {
+const ServoControlPanel: React.FC<ServoControlPanelProps> = ({ onApplyToWaypoints, selectedWaypointIds, onSelectAll, areAllSelected }) => {
   const [servoNo, setServoNo] = useState<number>(1);
   const [pwm, setPwm] = useState<number>(1500);
   const [action, setAction] = useState<string>('WP Mark');
@@ -26,7 +28,7 @@ const ServoControlPanel: React.FC<ServoControlPanelProps> = ({ onApplyToWaypoint
     if (value > 2500) value = 2500;
     setPwm(value);
   };
-  
+
   const handleServoNoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = parseInt(e.target.value, 10);
     if (isNaN(value)) value = 1;
@@ -80,20 +82,20 @@ const ServoControlPanel: React.FC<ServoControlPanelProps> = ({ onApplyToWaypoint
           </select>
         </div>
       </div>
-      
+
       <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
         <button 
           onClick={() => handleApply('selected')}
           className="bg-sky-600 hover:bg-sky-700 py-2 rounded-md font-semibold disabled:bg-gray-600 disabled:cursor-not-allowed"
           disabled={selectedWaypointIds.length === 0}
         >
-          Select WP ({selectedWaypointIds.length})
+          Apply to Selected ({selectedWaypointIds.length})
         </button>
         <button 
-          onClick={() => handleApply('all')}
+          onClick={onSelectAll}
           className="bg-sky-800 hover:bg-sky-700 py-2 rounded-md font-semibold"
         >
-          Select All
+          {areAllSelected ? 'Deselect All' : 'Select All'}
         </button>
       </div>
     </div>

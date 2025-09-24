@@ -6,13 +6,14 @@ import PlanControls from './components/plan/PlanControls';
 import QGCWaypointTable from './components/plan/QGCWaypointTable';
 import LiveReportView from './components/live/LiveReportView';
 import MissionLogs from './components/MissionLogs';
-import { Waypoint, ViewMode, LiveRoverData } from './types';
+import { Waypoint, ViewMode, RoverData } from './types';
 import { toQGCWPL110 } from './utils/missionParser';
 import { useRoverConnection } from './hooks/useRoverConnection';
 import { useMissionLogs } from './hooks/useMissionLogs';
 import { calculateDistancesForMission } from './utils/geo';
 import ConnectionError from './components/ConnectionError';
 import CommandErrorModal from './components/CommandErrorModal';
+import ServoControlPanel from './components/plan/ServoControlPanel';
 
 type CommandError = {
   title: string;
@@ -21,13 +22,14 @@ type CommandError = {
 };
 
 const App: React.FC = () => {
-  // --- All existing state and hooks remain the same ---
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
   const [missionWaypoints, setMissionWaypoints] = useState<Waypoint[]>([]);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const uploadInitiatedRef = useRef(false);
   const [currentMissionFileName, setCurrentMissionFileName] = useState<string | null>(null);
   const [commandError, setCommandError] = useState<CommandError | null>(null);
+  const [selectedWaypointIds, setSelectedWaypointIds] = useState<number[]>([]);
+
   const { missionLogs, getActiveLogEntries } = useMissionLogs();
   const {
     connectionStatus,
@@ -38,9 +40,8 @@ const App: React.FC = () => {
     addCommandResponseListener,
   } = useRoverConnection();
 
-  // --- All existing useEffect and handler functions remain the same ---
   useEffect(() => {
-    if (connectionStatus === 'CONNECTED_TO_ROVER') {
+    if (connectionStatus === 'CONNECTED_TO_ROVER' && addCommandResponseListener) {
       const removeListener = addCommandResponseListener((response) => {
         if (response.status === 'error') {
           let causes = ['The vehicle is not in a state to accept this command.', 'Check vehicle logs for more details.'];
@@ -55,89 +56,119 @@ const App: React.FC = () => {
       return () => removeListener();
     }
   }, [connectionStatus, addCommandResponseListener]);
-  
-  const handleToggleFullScreen = () => {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
-      else if (document.exitFullscreen) document.exitFullscreen();
-  };
-  const handleToggleConnection = () => {
-      if (connectionStatus === 'DISCONNECTED' || connectionStatus === 'ERROR') connect();
-      else disconnect();
-  };
+
   const handleArmDisarm = () => {
-      if (missionWaypoints.length === 0 && roverData.status === 'disarmed') {
-      setCommandError({
-          title: 'Mission Not Loaded',
-          message: 'Cannot start a mission because no mission file has been uploaded.',
-          causes: ['Upload a valid `.waypoints` or `.plan` file.', 'Ensure the mission appears in the plan table.'],
-      });
+    if (roverData.status === 'armed') {
+      sendCommand({ command: 'SET_MODE', mode: 'HOLD' });
       return;
-      }
-      sendCommand({ command: 'ARM_DISARM', arm: roverData.status === 'disarmed' });
+    }
+    if (!isConnectedToRover) {
+      setCommandError({ title: 'Rover Not Connected', message: 'A stable connection to the rover is required before arming.', causes: ['Click the "CONNECT" button.', 'Verify the Jetson backend is running.', 'Check Wi-Fi and network settings.'], });
+      return;
+    }
+    const { mode } = roverData;
+    if ((mode === 'AUTO' || mode === 'GUIDED') && missionWaypoints.length === 0) {
+      setCommandError({ title: 'Mission Not Loaded', message: 'A mission file must be loaded to arm in AUTO or GUIDED mode.', causes: ['Go to the "Edit Plan" tab and upload a valid mission file.'], });
+      return;
+    }
+    if (mode === 'MANUAL' && !roverData.rc_connected) {
+      setCommandError({ title: 'RC Transmitter Not Detected', message: 'A remote control signal is required to arm in MANUAL mode.', causes: ['Turn on your RC transmitter.', 'Ensure the RC receiver is properly connected and bound to the transmitter.'], });
+      return;
+    }
+    sendCommand({ command: 'ARM_DISARM', arm: true });
   };
+  
+  const handleWaypointSelectionChange = (id: number, isSelected: boolean) => {
+    setSelectedWaypointIds(prev => isSelected ? [...prev, id] : prev.filter(selectedId => selectedId !== id));
+  };
+
+  const handleApplyServoCommand = (servoNo: number, pwm: number, action: string, selectedIds: 'all' | number[]) => {
+    const targetIds = selectedIds === 'all' ? missionWaypoints.map(wp => wp.id) : selectedIds;
+    const updatedWaypoints = missionWaypoints.map(wp => {
+      if (targetIds.includes(wp.id)) {
+        return { ...wp, command: 'DO_SET_SERVO', param1: servoNo, param2: pwm, action: action };
+      }
+      return wp;
+    });
+    setMissionWaypoints(updatedWaypoints);
+    setSelectedWaypointIds([]);
+  };
+
+  const handleToggleFullScreen = () => { if (!document.fullscreenElement) { document.documentElement.requestFullscreen(); } else if (document.exitFullscreen) { document.exitFullscreen(); } };
+  const handleToggleConnection = () => { if (connectionStatus === 'DISCONNECTED' || connectionStatus === 'ERROR') { connect(); } else { disconnect(); } };
   const handleChangeMode = (mode: string) => sendCommand({ command: 'SET_MODE', mode: mode });
   const handleMapClick = (lat: number, lng: number) => console.log(`Map clicked at: ${lat}, ${lng}`);
   const handleUploadInitiated = () => { if (document.fullscreenElement) uploadInitiatedRef.current = true; };
-  const handleMissionUpload = (waypoints: Waypoint[], fileName: string) => {
-      setMissionWaypoints(calculateDistancesForMission(waypoints));
-      setCurrentMissionFileName(fileName);
-  };
-  const handleClearMission = () => {
-      setMissionWaypoints([]);
-      setCurrentMissionFileName(null);
-  };
-  const handleDeleteWaypoint = (id: number) => setMissionWaypoints(prev => calculateDistancesForMission(prev.filter(wp => wp.id !== id)));
+  const handleMissionUpload = (waypoints: Waypoint[], fileName: string) => { setMissionWaypoints(calculateDistancesForMission(waypoints)); setCurrentMissionFileName(fileName); };
+  const handleClearMission = () => { setMissionWaypoints([]); setCurrentMissionFileName(null); };
+  const handleDeleteWaypoint = (id: number) => { setMissionWaypoints(prev => calculateDistancesForMission(prev.filter(wp => wp.id !== id))); setSelectedWaypointIds(prev => prev.filter(sid => sid !== id)); };
   const handleUpdateWaypoint = (id: number, newValues: Partial<Omit<Waypoint, 'id'>>) => setMissionWaypoints(prev => prev.map(wp => (wp.id === id ? { ...wp, ...newValues } : wp)));
-  const handleUpdateWaypointPosition = (waypointId: number, newPosition: { lat: number, lng: number }) => {
-      setMissionWaypoints(prev => calculateDistancesForMission(prev.map(wp => 
-      wp.id === waypointId ? { ...wp, ...newPosition } : wp
-      )));
-  };
-  const handleNewMissionDrawn = (points: { lat: number, lng: number }[]) => {
-      const newWaypoints: Waypoint[] = points.map((p, index) => ({ id: index + 1, command: 'WAYPOINT', lat: p.lat, lng: p.lng, alt: 50, frame: 3 }));
-      handleMissionUpload(newWaypoints, `Drawn Mission - ${new Date().toLocaleTimeString()}`);
-  };
-  const handleExportMission = () => {
-      if (missionWaypoints.length === 0) return alert("No mission to export.");
-      const blob = new Blob([toQGCWPL110(missionWaypoints)], { type: 'text/plain;charset=utf-8' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = 'mission.waypoints';
-      link.click();
-  };
+  const handleUpdateWaypointPosition = (waypointId: number, newPosition: { lat: number, lng: number }) => { setMissionWaypoints(prev => calculateDistancesForMission(prev.map(wp => wp.id === waypointId ? { ...wp, ...newPosition } : wp))); };
+  const handleNewMissionDrawn = (points: { lat: number, lng: number }[]) => { const newWaypoints: Waypoint[] = points.map((p, index) => ({ id: index + 1, command: 'WAYPOINT', lat: p.lat, lng: p.lng, alt: 50, frame: 3 })); handleMissionUpload(newWaypoints, `Drawn Mission - ${new Date().toLocaleTimeString()}`); };
+  const handleExportMission = () => { if (missionWaypoints.length === 0) return alert("No mission to export."); const blob = new Blob([toQGCWPL110(missionWaypoints)], { type: 'text/plain;charset=utf-8' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'mission.waypoints'; link.click(); };
+  
   const isConnectedToRover = connectionStatus === 'CONNECTED_TO_ROVER';
-  const liveRoverData: LiveRoverData = isConnectedToRover ? {
-      ...roverData, activeWaypointIndex: roverData.current_waypoint_id, hrms: 'N/A', vrms: 'N/A',
-      imu_status: 'ALIGNED', completedWaypointIds: [], distanceToNext: 0,
+
+  const uiRoverData: RoverData = isConnectedToRover ? {
+      ...roverData,
+      activeWaypointIndex: roverData.current_waypoint_id,
   } : {
-      position: null, heading: 0, battery: 0, status: 'disarmed', mode: 'UNKNOWN', rtk_status: 'N/A',
-      hrms: '0.000', vrms: '0.000', imu_status: 'UNALIGNED', activeWaypointIndex: null,
-      completedWaypointIds: [], distanceToNext: 0,
+      position: null, heading: 0, battery: -1, status: 'disarmed', mode: 'UNKNOWN', rtk_status: 'N/A',
+      signal_strength: 'N/A', current_waypoint_id: null, rc_connected: false, hrms: '0.000',
+      vrms: '0.000', imu_status: 'UNALIGNED', activeWaypointIndex: null, completedWaypointIds: [], distanceToNext: 0,
   };
+
   const commonMapProps = {
-    missionWaypoints, onMapClick: handleMapClick, roverPosition: liveRoverData.position,
-    activeWaypointIndex: liveRoverData.activeWaypointIndex, heading: liveRoverData.heading,
+    missionWaypoints, onMapClick: handleMapClick, roverPosition: uiRoverData.position,
+    activeWaypointIndex: uiRoverData.activeWaypointIndex, heading: uiRoverData.heading,
     viewMode, isFullScreen, onNewMissionDrawn: handleNewMissionDrawn, isConnectedToRover,
     onUpdateWaypointPosition: handleUpdateWaypointPosition
   };
   const commonSidebarProps = {
-      onMissionUpload: handleMissionUpload, onUploadInitiated: handleUploadInitiated, onClearMission: handleClearMission,
-      roverData, isConnected: isConnectedToRover, onChangeMode: handleChangeMode, onArmDisarm: handleArmDisarm,
-      missionLogs
+    onMissionUpload: handleMissionUpload, onUploadInitiated: handleUploadInitiated, onClearMission: handleClearMission,
+    roverData: uiRoverData, isConnected: isConnectedToRover, onChangeMode: handleChangeMode, onArmDisarm: handleArmDisarm,
+    missionLogs
   };
 
   const renderMainContent = () => {
-    // This function remains the same as before
     switch (viewMode) {
-      case 'planning': return ( <main className="flex-1 flex p-4 gap-4 overflow-hidden"> <div className="flex-1 flex flex-col gap-4"> <MapView {...commonMapProps} /> <div className="flex-[0_0_240px] overflow-hidden"> <QGCWaypointTable waypoints={missionWaypoints} onDelete={handleDeleteWaypoint} onUpdate={handleUpdateWaypoint} activeWaypointIndex={liveRoverData.activeWaypointIndex} /> </div> </div> <aside className="w-1/4 max-w-xs flex flex-col"> <PlanControls onUpload={handleMissionUpload} onExport={handleExportMission} onUploadInitiated={handleUploadInitiated} /> </aside> </main> );
-      case 'live': return <LiveReportView missionWaypoints={missionWaypoints} liveRoverData={liveRoverData} missionName={currentMissionFileName} isConnected={isConnectedToRover} />;
+      case 'planning':
+        return (
+          <main className="flex-1 flex p-4 gap-4 overflow-hidden">
+            <div className="flex-1 flex flex-col gap-4">
+              <MapView {...commonMapProps} />
+              <div className="flex-[0_0_240px] overflow-hidden">
+                <QGCWaypointTable 
+                  waypoints={missionWaypoints} 
+                  onDelete={handleDeleteWaypoint} 
+                  onUpdate={handleUpdateWaypoint} 
+                  activeWaypointIndex={uiRoverData.activeWaypointIndex}
+                  selectedWaypointIds={selectedWaypointIds}
+                  onWaypointSelectionChange={handleWaypointSelectionChange}
+                />
+              </div>
+            </div>
+            <aside className="w-1/4 max-w-xs grid grid-rows-2 gap-4">
+              <PlanControls 
+                  missionWaypoints={missionWaypoints}
+                  onUpload={handleMissionUpload} 
+                  onExport={handleExportMission} 
+                  onUploadInitiated={handleUploadInitiated} 
+              />
+              <ServoControlPanel 
+                  onApplyToWaypoints={handleApplyServoCommand} 
+                  selectedWaypointIds={selectedWaypointIds}
+              />
+            </aside>
+          </main>
+        );
+      case 'live': return <LiveReportView missionWaypoints={missionWaypoints} liveRoverData={uiRoverData} missionName={currentMissionFileName} isConnected={isConnectedToRover} />;
       case 'dashboard': default: return ( <main className="flex-1 flex p-4 gap-4 overflow-hidden"> <LeftSidebar {...commonSidebarProps} /> <div className="flex-1 flex flex-col gap-4"> <MapView {...commonMapProps} /> <div className="flex-[0_0_240px] overflow-hidden"> <MissionLogs logEntries={getActiveLogEntries()} waypoints={missionWaypoints} /> </div> </div> </main> );
     }
   };
 
   return (
     <>
-      {/* Main application container. Blur is applied here. */}
       <div className={`text-white min-h-screen flex flex-col font-sans bg-slate-800 transition-all duration-300 ${commandError || connectionStatus === 'ERROR' ? 'blur-sm pointer-events-none' : ''}`}>
         <Header 
           viewMode={viewMode} setViewMode={setViewMode} isFullScreen={isFullScreen}
@@ -146,23 +177,10 @@ const App: React.FC = () => {
         />
         {renderMainContent()}
       </div>
-
-      {/* Modals are rendered outside the main container, so they are not affected by the blur. */}
-      {connectionStatus === 'ERROR' && (
-        <ConnectionError 
-          onRetry={connect} 
-          onClose={disconnect} 
-          failedIp={"Jetson"} 
-        />
-      )}
-      <CommandErrorModal 
-        isOpen={!!commandError}
-        onClose={() => setCommandError(null)}
-        errorInfo={commandError}
-      />
+      {connectionStatus === 'ERROR' && ( <ConnectionError onRetry={connect} onClose={disconnect} failedIp={"Jetson"} /> )}
+      <CommandErrorModal isOpen={!!commandError} onClose={() => setCommandError(null)} errorInfo={commandError} />
     </>
   );
 };
 
 export default App;
-

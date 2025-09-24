@@ -16,9 +16,13 @@ export interface RoverData {
     rtk_status: string;
     signal_strength: string;
     current_waypoint_id: number | null;
+    rc_connected: boolean;
 }
+// ... (imports remain the same) ...
 
-// FIX: Replaced placeholder with the full initial data object to satisfy the RoverData interface.
+// ... (ConnectionStatus and RoverData interface from types.ts) ...
+
+// FIX: Update initialRoverData to match the complete RoverData interface
 const initialRoverData: RoverData = {
     position: null,
     heading: 0,
@@ -28,7 +32,16 @@ const initialRoverData: RoverData = {
     rtk_status: 'N/A',
     signal_strength: 'N/A',
     current_waypoint_id: null,
+    rc_connected: false, // Default to false
+    // --- UI Defaults ---
+    hrms: '0.000',
+    vrms: '0.000',
+    imu_status: 'UNALIGNED',
+    activeWaypointIndex: null,
+    completedWaypointIds: [],
+    distanceToNext: 0,
 };
+
 
 export const useRoverConnection = () => {
     const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('DISCONNECTED');

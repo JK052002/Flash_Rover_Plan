@@ -1,5 +1,3 @@
-
-
 import React, { useRef } from 'react';
 import { ChevronDownIcon } from '../icons/ChevronDownIcon';
 import { Waypoint } from '../../types';
@@ -9,9 +7,10 @@ type PlanControlsProps = {
   onUpload: (waypoints: Waypoint[], fileName: string) => void;
   onExport: () => void;
   onUploadInitiated: () => void;
+  missionWaypoints: Waypoint[];
 }
 
-const PlanControls: React.FC<PlanControlsProps> = ({ onUpload, onExport, onUploadInitiated }) => {
+const PlanControls: React.FC<PlanControlsProps> = ({ onUpload, onExport, onUploadInitiated, missionWaypoints }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const processFiles = async (files: FileList | null) => {
@@ -37,6 +36,7 @@ const PlanControls: React.FC<PlanControlsProps> = ({ onUpload, onExport, onUploa
     fileInputRef.current?.click();
   };
 
+  const homeLocation = missionWaypoints.length > 0 ? missionWaypoints[0] : null;
 
   return (
     <div className="bg-[#111827] h-full rounded-md p-3 flex flex-col gap-4 text-sm text-gray-300">
@@ -79,11 +79,11 @@ const PlanControls: React.FC<PlanControlsProps> = ({ onUpload, onExport, onUploa
         <h3 className="font-bold text-gray-200 mb-2">Home Location</h3>
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
           <span className="font-semibold text-gray-400">Lat:</span>
-          <span>13.07195380</span>
+          <span className="font-mono">{homeLocation ? homeLocation.lat.toFixed(8) : 'N/A'}</span>
           <span className="font-semibold text-gray-400">Long:</span>
-          <span>80.26194361</span>
+          <span className="font-mono">{homeLocation ? homeLocation.lng.toFixed(8) : 'N/A'}</span>
           <span className="font-semibold text-gray-400">ASL:</span>
-          <span>12.80</span>
+          <span className="font-mono">{homeLocation ? homeLocation.alt.toFixed(2) : 'N/A'}</span>
         </div>
       </div>
     </div>

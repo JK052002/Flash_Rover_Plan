@@ -1,57 +1,35 @@
-
 import React from 'react';
 import { TrashIcon } from '../icons/TrashIcon';
 import { Waypoint } from '../../types';
-import { calculateBearing, calculateDestination, calculateDistance } from '../../utils/geo';
 
 type QGCWaypointTableProps = {
   waypoints: Waypoint[];
   onDelete: (id: number) => void;
   onUpdate: (id: number, newValues: Partial<Omit<Waypoint, 'id'>>) => void;
   activeWaypointIndex?: number | null;
+  selectedWaypointIds: number[];
+  onWaypointSelectionChange: (id: number, isSelected: boolean) => void;
 };
 
-const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({ waypoints, onDelete, onUpdate, activeWaypointIndex }) => {
-  const headers = ['#', 'Frame', 'Command', 'P1', 'P2', 'P3', 'Distance', 'Lat', 'Long', 'Alt', 'Actions'];
+const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({ 
+    waypoints, 
+    onDelete, 
+    onUpdate, 
+    activeWaypointIndex,
+    selectedWaypointIds,
+    onWaypointSelectionChange
+}) => {
+  // FIX: Removed 'Action', 'PWM', 'Servo No' and added 'Sel' (Select)
+  const headers = ['#', 'Sel', 'Command', 'Delay', 'Frame', 'Distance', 'Lat', 'Long', 'Alt', 'Actions'];
 
   const handleValueChange = (
     id: number,
-    field: keyof Omit<Waypoint, 'id' | 'command'>,
+    field: keyof Omit<Waypoint, 'id' | 'command' | 'action'>,
     value: string
   ) => {
     const numericValue = value === '' ? 0 : parseFloat(value);
-    if (isNaN(numericValue)) return; // Ignore non-numeric strings like "abc"
-
-    const waypointIndex = waypoints.findIndex(wp => wp.id === id);
-    if (waypointIndex === -1) return;
-
-    const currentWaypoint = waypoints[waypointIndex];
-    const previousWaypoint = waypointIndex > 0 ? waypoints[waypointIndex - 1] : null;
-
-    if (field === 'param4' && previousWaypoint) {
-      // User edited the DISTANCE field. Recalculate lat/lng.
-      const bearing = calculateBearing(previousWaypoint, currentWaypoint);
-      const newPosition = calculateDestination(previousWaypoint, bearing, numericValue);
-      onUpdate(id, {
-        param4: numericValue,
-        lat: newPosition.lat,
-        lng: newPosition.lng,
-      });
-    } else if ((field === 'lat' || field === 'lng') && previousWaypoint) {
-      // User edited LAT or LNG. Recalculate the distance (param4).
-      const newPosition = {
-        lat: field === 'lat' ? numericValue : currentWaypoint.lat,
-        lng: field === 'lng' ? numericValue : currentWaypoint.lng,
-      };
-      const newDistance = calculateDistance(previousWaypoint, newPosition);
-      onUpdate(id, {
-        [field]: numericValue,
-        param4: newDistance,
-      });
-    } else {
-      // Standard update for any other field
-      onUpdate(id, { [field]: numericValue });
-    }
+    if (isNaN(numericValue)) return;
+    onUpdate(id, { [field]: numericValue });
   };
 
   const handleCommandChange = (e: React.ChangeEvent<HTMLSelectElement>, id: number) => {
@@ -73,45 +51,36 @@ const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({ waypoints, onDelete
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-700">
-            {waypoints.length === 0 ? (
-                <tr>
-                    <td colSpan={headers.length} className="text-center py-8 text-gray-500">
-                        Upload a mission file or click 'Edit Plan' and click on the map to begin.
-                    </td>
-                </tr>
-            ) : (
+            {waypoints.length > 0 ? (
               waypoints.map((wp, index) => {
                 const isActive = wp.id === activeWaypointIndex;
-                const isFirstWaypoint = index === 0;
                 return (
-                  <tr key={wp.id} className={`hover:bg-gray-800 ${isActive ? 'bg-green-800/50' : ''}`}>
+                  <tr key={wp.id} className={`hover:bg-gray-800 ${isActive ? 'bg-green-800/50' : ''} ${selectedWaypointIds.includes(wp.id) ? 'bg-sky-800/40' : ''}`}>
                     <td className="px-2 py-1">{wp.id}</td>
-                    <td className="px-2 py-1"><input type="number" value={wp.frame} onChange={(e) => handleValueChange(wp.id, 'frame', e.target.value)} className="bg-gray-700 w-12 p-1 rounded" /></td>
+                    <td className="px-2 py-1">
+                      <input 
+                        type="checkbox"
+                        className="form-checkbox bg-gray-800 border-gray-600 text-sky-500 focus:ring-sky-500"
+                        checked={selectedWaypointIds.includes(wp.id)}
+                        onChange={(e) => onWaypointSelectionChange(wp.id, e.target.checked)}
+                      />
+                    </td>
                     <td className="px-2 py-1">
                       <select 
                         value={wp.command}
                         onChange={(e) => handleCommandChange(e, wp.id)}
-                        className="bg-gray-700 border-gray-600 rounded p-1 text-sm focus:outline-none focus:ring-1 focus:ring-green-500"
+                        className="bg-gray-700 border-gray-600 rounded p-1 text-sm focus:outline-none focus:ring-1 focus:ring-green-500 w-full"
                       >
                         <option>WAYPOINT</option>
+                        <option>DO_SET_SERVO</option>
                         <option>LOITER_TURNS</option>
                         <option>LAND</option>
                         <option>TAKEOFF</option>
                       </select>
                     </td>
-                    <td className="px-2 py-1"><input type="number" value={wp.param1 || 0} onChange={(e) => handleValueChange(wp.id, 'param1', e.target.value)} className="bg-gray-700 w-12 p-1 rounded" /></td>
-                    <td className="px-2 py-1"><input type="number" value={wp.param2 || 0} onChange={(e) => handleValueChange(wp.id, 'param2', e.target.value)} className="bg-gray-700 w-12 p-1 rounded" /></td>
-                    <td className="px-2 py-1"><input type="number" value={wp.param3 || 0} onChange={(e) => handleValueChange(wp.id, 'param3', e.target.value)} className="bg-gray-700 w-12 p-1 rounded" /></td>
-                    <td className="px-2 py-1">
-                      <input 
-                        type="number" 
-                        value={(wp.param4 || 0).toFixed(2)} 
-                        onChange={(e) => handleValueChange(wp.id, 'param4', e.target.value)} 
-                        className="bg-gray-700 w-20 p-1 rounded disabled:bg-gray-800 disabled:cursor-not-allowed"
-                        disabled={isFirstWaypoint}
-                        title={isFirstWaypoint ? "Distance is relative to the previous waypoint and cannot be set for the first point." : "Distance from previous waypoint in meters."}
-                      />
-                    </td>
+                    <td className="px-2 py-1"><input title="Delay in seconds (param1 for WAYPOINT)" type="number" value={wp.param1 || 0} onChange={(e) => handleValueChange(wp.id, 'param1', e.target.value)} className="bg-gray-700 w-16 p-1 rounded" /></td>
+                    <td className="px-2 py-1"><input type="number" value={wp.frame} onChange={(e) => handleValueChange(wp.id, 'frame', e.target.value)} className="bg-gray-700 w-16 p-1 rounded" /></td>
+                    <td className="px-2 py-1"><input type="number" readOnly value={(wp.param4 || 0).toFixed(2)} className="bg-gray-800 w-20 p-1 rounded cursor-not-allowed" /></td>
                     <td className="px-2 py-1 font-mono"><input type="number" step="0.000001" value={wp.lat} onChange={(e) => handleValueChange(wp.id, 'lat', e.target.value)} className="bg-gray-700 w-24 p-1 rounded" /></td>
                     <td className="px-2 py-1 font-mono"><input type="number" step="0.000001" value={wp.lng} onChange={(e) => handleValueChange(wp.id, 'lng', e.target.value)} className="bg-gray-700 w-24 p-1 rounded" /></td>
                     <td className="px-2 py-1"><input type="number" value={wp.alt} onChange={(e) => handleValueChange(wp.id, 'alt', e.target.value)} className="bg-gray-700 w-16 p-1 rounded" /></td>
@@ -123,6 +92,12 @@ const QGCWaypointTable: React.FC<QGCWaypointTableProps> = ({ waypoints, onDelete
                   </tr>
                 );
               })
+            ) : (
+                <tr>
+                    <td colSpan={headers.length} className="text-center py-8 text-gray-500">
+                        Upload a mission file or use the drawing tools to begin.
+                    </td>
+                </tr>
             )}
           </tbody>
         </table>

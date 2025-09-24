@@ -1,4 +1,3 @@
-
 export interface LogEntry {
   timestamp: string;
   lat: number;
@@ -31,21 +30,27 @@ export type Waypoint = {
 export type ViewMode = 'dashboard' | 'planning' | 'live';
 
 /**
- * A consistent data structure for feeding the Live Report view,
- * abstracting the source (simulation vs. real rover).
+ * A single, unified data structure for all rover data,
+ * combining real telemetry with UI-specific values.
+ * This is now the single source of truth, replacing LiveRoverData.
  */
-export type LiveRoverData = {
+export interface RoverData {
+  // --- Core Telemetry from Backend ---
   position: { lat: number; lng: number } | null;
   heading: number;
   battery: number;
   status: 'armed' | 'disarmed';
   mode: string;
   rtk_status: string;
-  // Simulated values for display
+  signal_strength: string;
+  current_waypoint_id: number | null;
+  rc_connected: boolean; // RC connection status
+
+  // --- UI / Live Report Values ---
   hrms: string | number;
   vrms: string | number;
   imu_status: string;
   activeWaypointIndex: number | null;
   completedWaypointIds: number[];
   distanceToNext: number;
-};
+}

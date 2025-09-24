@@ -90,7 +90,7 @@ const MapView: React.FC<MapViewProps> = ({
   const [mousePos, setMousePos] = useState<any>(null);
   const [measurementText, setMeasurementText] = useState<string | null>(null);
 
-  const invalidateAndFitBounds = () => {
+  const invalidateAndFitBounds = useCallback(() => {
     if (!mapRef.current) return;
     setTimeout(() => {
       if (!mapRef.current) return;
@@ -102,7 +102,7 @@ const MapView: React.FC<MapViewProps> = ({
         }
       }
     }, 150);
-  };
+  }, [missionWaypoints]);
 
   useEffect(() => {
     if (mapContainerRef.current && !mapRef.current) {
@@ -122,7 +122,7 @@ const MapView: React.FC<MapViewProps> = ({
 
   useEffect(() => {
     invalidateAndFitBounds();
-  }, [viewMode, isFullScreen, isMapFullScreen]);
+  }, [viewMode, isFullScreen, isMapFullScreen, invalidateAndFitBounds]);
 
   // Manage map event listeners based on active tool
   useEffect(() => {

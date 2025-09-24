@@ -1,21 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { io, Socket } from "socket.io-client";
+import { RoverData } from '../types';
 
 // IMPORTANT: Change this to your Jetson's IP address.
 const JETSON_BACKEND_URL = "http://192.168.1.243:5000";
 
 export type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'WAITING_FOR_ROVER' | 'CONNECTED_TO_ROVER' | 'ERROR';
-
-export interface RoverData {
-    position: { lat: number; lng: number } | null;
-    heading: number;
-    battery: number;
-    status: 'armed' | 'disarmed';
-    mode: string;
-    rtk_status: string;
-    signal_strength: string;
-    current_waypoint_id: number | null;
-}
 
 const initialRoverData: RoverData = {
     position: null,
@@ -26,6 +16,13 @@ const initialRoverData: RoverData = {
     rtk_status: 'N/A',
     signal_strength: 'N/A',
     current_waypoint_id: null,
+    rc_connected: false,
+    hrms: '0.000',
+    vrms: '0.000',
+    imu_status: 'UNALIGNED',
+    activeWaypointIndex: null,
+    completedWaypointIds: [],
+    distanceToNext: 0,
 };
 
 export const useRoverConnection = () => {

@@ -1,10 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { io, Socket } from "socket.io-client";
 
-// The IP address is now managed in the .env.local file
 const JETSON_BACKEND_URL = import.meta.env.VITE_JETSON_BACKEND_URL;
 
+// Define types for clarity
 export type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'WAITING_FOR_ROVER' | 'CONNECTED_TO_ROVER' | 'ERROR';
+export type CommandResponse = { status: 'success' | 'error', message: string };
 
 export interface RoverData {
     position: { lat: number; lng: number } | null;
@@ -17,6 +18,7 @@ export interface RoverData {
     current_waypoint_id: number | null;
 }
 
+// FIX: Replaced placeholder with the full initial data object to satisfy the RoverData interface.
 const initialRoverData: RoverData = {
     position: null,
     heading: 0,
@@ -41,6 +43,7 @@ export const useRoverConnection = () => {
         
         if (socketRef.current) socketRef.current.disconnect();
 
+        // FIX: Replaced placeholder with full connection options.
         const socket = io(JETSON_BACKEND_URL, {
             transports: ['websocket'],
             reconnectionAttempts: 3,
@@ -48,9 +51,9 @@ export const useRoverConnection = () => {
         });
         socketRef.current = socket;
 
+        // FIX: Replaced placeholders with full event handler logic.
         socket.on('connect', () => {
             console.log('Successfully connected to backend server.');
-            // Now we wait for the backend to confirm connection to the rover
             setConnectionStatus('WAITING_FOR_ROVER');
         });
         
@@ -66,19 +69,14 @@ export const useRoverConnection = () => {
             socket.disconnect();
         });
 
-        socket.on('connection_status', (data: { status: 'CONNECTED_TO_ROVER' | 'WAITING_FOR_ROVER' | 'ERROR', message?: string}) => {
+        socket.on('connection_status', (data: { status: ConnectionStatus, message?: string}) => {
             console.log("Backend connection status:", data.status);
             setConnectionStatus(data.status);
             if(data.status === 'ERROR') console.error("Backend Error:", data.message);
         });
-
+        
         socket.on('rover_data', (data: RoverData) => {
             setRoverData(data);
-        });
-        
-        socket.on('command_response', (data: { status: 'success' | 'error', message: string }) => {
-            console.log(`Command Response (${data.status}): ${data.message}`);
-            // Here you could add UI feedback, like a toast notification
         });
 
     }, []);
@@ -100,6 +98,19 @@ export const useRoverConnection = () => {
             console.warn("Cannot send command: Not connected to rover.", {status: connectionStatus});
         }
     }, [connectionStatus]);
+    
+    // NEW FUNCTION: Allow components to subscribe to command responses
+    const addCommandResponseListener = useCallback((callback: (response: CommandResponse) => void) => {
+        const socket = socketRef.current;
+        if (socket) {
+            socket.on('command_response', callback);
+            // Return a cleanup function to remove the listener
+            return () => socket.off('command_response', callback);
+        }
+        // Return a dummy function if socket is not available
+        return () => {};
+    }, []);
+
 
     useEffect(() => {
         return () => {
@@ -107,5 +118,13 @@ export const useRoverConnection = () => {
         };
     }, []);
     
-    return { connectionStatus, roverData, connect, disconnect, sendCommand };
+    return { 
+        connectionStatus, 
+        roverData, 
+        connect, 
+        disconnect, 
+        sendCommand,
+        addCommandResponseListener // Expose the new function
+    };
 };
+

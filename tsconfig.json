@@ -26,5 +26,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src", "index.tsx", "types.ts", "vite.config.ts"]
+  "include": ["src", "index.tsx", "types.ts", "vite.config.ts", "vite-env.d.ts", "hooks"]
 }

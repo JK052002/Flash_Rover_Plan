@@ -33,6 +33,16 @@ export const useRoverConnection = () => {
     const [roverData, setRoverData] = useState<RoverData>(initialRoverData);
     
     const socketRef = useRef<Socket | null>(null);
+    const commandResponseListeners = useRef<((response: any) => void)[]>([]);
+
+    const addCommandResponseListener = useCallback((callback: (response: any) => void) => {
+        commandResponseListeners.current.push(callback);
+        return () => {
+            commandResponseListeners.current = commandResponseListeners.current.filter(
+                (cb) => cb !== callback
+            );
+        };
+    }, []);
 
     const connect = useCallback(() => {
         if (socketRef.current?.connected) return;
@@ -78,7 +88,7 @@ export const useRoverConnection = () => {
         
         socket.on('command_response', (data: { status: 'success' | 'error', message: string }) => {
             console.log(`Command Response (${data.status}): ${data.message}`);
-            // Here you could add UI feedback, like a toast notification
+            commandResponseListeners.current.forEach((callback) => callback(data));
         });
 
     }, []);
@@ -107,5 +117,5 @@ export const useRoverConnection = () => {
         };
     }, []);
     
-    return { connectionStatus, roverData, connect, disconnect, sendCommand };
+    return { connectionStatus, roverData, connect, disconnect, sendCommand, addCommandResponseListener };
 };
